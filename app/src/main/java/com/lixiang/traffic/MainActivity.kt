@@ -52,6 +52,8 @@ import androidx.core.graphics.drawable.toBitmap
 import java.text.SimpleDateFormat
 import java.util.*
 
+private const val APP_VERSION_TAG = "v2.1"
+
 enum class NetTab { SIM, WIFI }
 enum class PeriodType(val title: String) {
     TODAY("Сегодня"),
@@ -103,11 +105,11 @@ class MainActivity : ComponentActivity() {
             val config = LocalConfiguration.current
             val baseDensity = LocalDensity.current
             // Подстройка под широкие экраны ГУ Li Auto (компенсация мелкого DPI)
-            val scaleFactor = (config.screenWidthDp / 1280f).coerceIn(1.0f, 1.55f)
+            val scaleFactor = (config.screenWidthDp / 1280f).coerceIn(1.05f, 1.75f)
             val scaledDensity = remember(baseDensity, scaleFactor) {
                 Density(
                     density = baseDensity.density * scaleFactor,
-                    fontScale = (baseDensity.fontScale * (0.95f + 0.15f * (scaleFactor - 1f))).coerceIn(1.0f, 1.35f)
+                    fontScale = (baseDensity.fontScale * (1.02f + 0.16f * (scaleFactor - 1f))).coerceIn(1.05f, 1.45f)
                 )
             }
             CompositionLocalProvider(LocalDensity provides scaledDensity) {
@@ -180,27 +182,47 @@ fun TrafficDashboardApp() {
             .background(palette.bg)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // Левая панель
         Column(
             modifier = Modifier
-                .width(248.dp)
+                .width(292.dp)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(palette.card)
-                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
-                .padding(16.dp),
+                .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                .padding(18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "Мой трафик",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textMain
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Мой трафик",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textMain
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(palette.surfaceAlt)
+                            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = APP_VERSION_TAG,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.accentBlue
+                        )
+                    }
+                }
 
                 SourceCard(
                     title = "SIM",
@@ -219,28 +241,28 @@ fun TrafficDashboardApp() {
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = { darkTheme = !darkTheme },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(12.dp)
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(
                         if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                         contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(Modifier.width(8.dp))
-                    Text(if (darkTheme) "Светлая тема" else "Тёмная тема", fontSize = 14.sp)
+                    Text(if (darkTheme) "Светлая тема" else "Тёмная тема", fontSize = 16.sp)
                 }
 
                 TextButton(
                     onClick = { showHelp = true },
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
-                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Справка", fontSize = 15.sp, color = palette.textMuted)
+                    Text("Справка", fontSize = 17.sp, color = palette.textMuted)
                 }
             }
         }
@@ -250,22 +272,22 @@ fun TrafficDashboardApp() {
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Верхняя панель периодов
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(palette.card)
-                    .border(1.dp, palette.border, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
                     modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     PeriodType.entries.forEach { item ->
                         val active = period == item
@@ -285,7 +307,7 @@ fun TrafficDashboardApp() {
                             label = {
                                 Text(
                                     text = item.title,
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                                 )
                             }
@@ -293,7 +315,7 @@ fun TrafficDashboardApp() {
                     }
                 }
 
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(12.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -301,7 +323,7 @@ fun TrafficDashboardApp() {
                 ) {
                     Text(
                         text = "${formatDateShort(startMillis)}–${formatDateShort(endMillis)} • ${snapshot.updatedAt}",
-                        fontSize = 13.sp,
+                        fontSize = 15.sp,
                         color = palette.textMuted,
                         maxLines = 1
                     )
@@ -309,7 +331,7 @@ fun TrafficDashboardApp() {
                         hasPermission = hasUsageStatsPermission(context)
                         refreshTick++
                     }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMain)
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMain, modifier = Modifier.size(26.dp))
                     }
                 }
             }
@@ -318,51 +340,51 @@ fun TrafficDashboardApp() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(palette.card)
-                        .padding(28.dp),
+                        .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Нужен доступ к статистике использования", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Text("Нужен доступ к статистике использования", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
                         Text(
                             "Выдайте право через ADB: appops set --user 0 com.lixiang.traffic GET_USAGE_STATS allow",
                             color = palette.textMuted,
-                            fontSize = 15.sp
+                            fontSize = 17.sp
                         )
                         Button(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
-                            Text("Открыть настройки", fontSize = 16.sp)
+                            Text("Открыть настройки", fontSize = 18.sp)
                         }
                     }
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     // Центр: кольцо + входящий/исходящий
                     val activeTotal = if (netTab == NetTab.SIM) snapshot.simTotal else snapshot.wifiTotal
                     Column(
                         modifier = Modifier
-                            .weight(0.39f)
+                            .weight(0.38f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(palette.card)
-                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
-                            .padding(20.dp),
+                            .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                            .padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = "Всего по ${if (netTab == NetTab.SIM) "SIM" else "Wi-Fi"}",
-                            fontSize = 16.sp,
+                            fontSize = 19.sp,
                             color = palette.textMuted
                         )
 
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(230.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
                             val rxRatio = if (activeTotal > 0) snapshot.rxBytes.toFloat() / activeTotal else 0.5f
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val stroke = 24.dp.toPx()
+                                val stroke = 26.dp.toPx()
                                 val inset = stroke / 2f
                                 val arcSize = Size(size.width - stroke, size.height - stroke)
                                 drawArc(
@@ -385,24 +407,24 @@ fun TrafficDashboardApp() {
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Итого", fontSize = 14.sp, color = palette.textMuted)
+                                Text("Итого", fontSize = 16.sp, color = palette.textMuted)
                                 Text(
                                     text = formatBytes(activeTotal),
-                                    fontSize = 28.sp,
+                                    fontSize = 34.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.textMain
                                 )
                             }
                         }
 
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("↓ Получено", color = palette.accentBlue, fontSize = 15.sp)
-                                Text(formatBytes(snapshot.rxBytes), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = palette.textMain)
+                                Text("↓ Получено", color = palette.accentBlue, fontSize = 18.sp)
+                                Text(formatBytes(snapshot.rxBytes), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = palette.textMain)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("↑ Отправлено", color = palette.ringGreen, fontSize = 15.sp)
-                                Text(formatBytes(snapshot.txBytes), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = palette.textMain)
+                                Text("↑ Отправлено", color = palette.ringGreen, fontSize = 18.sp)
+                                Text(formatBytes(snapshot.txBytes), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = palette.textMain)
                             }
                         }
                     }
@@ -422,13 +444,13 @@ fun TrafficDashboardApp() {
 
                     Column(
                         modifier = Modifier
-                            .weight(0.61f)
+                            .weight(0.62f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(20.dp))
                             .background(palette.card)
-                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                            .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -436,17 +458,17 @@ fun TrafficDashboardApp() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("По приложениям", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
+                                Text("По приложениям", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
                                 Text(
                                     "Сумма списка: ${formatBytes(filteredApps.sumOf { it.second })}",
-                                    fontSize = 14.sp,
+                                    fontSize = 16.sp,
                                     color = palette.textMuted
                                 )
                             }
 
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(palette.surfaceAlt)
                                     .padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -459,60 +481,60 @@ fun TrafficDashboardApp() {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(filteredApps, key = { it.first.uid }) { (app, value) ->
                                 val share = (value.toFloat() / sumList.toFloat()).coerceIn(0f, 1f)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
                                     if (app.icon != null) {
-                                        val bmp = remember(app.uid) { app.icon.toBitmap(72, 72).asImageBitmap() }
+                                        val bmp = remember(app.uid) { app.icon.toBitmap(84, 84).asImageBitmap() }
                                         Image(
                                             bitmap = bmp,
                                             contentDescription = null,
-                                            modifier = Modifier.size(34.dp).clip(CircleShape)
+                                            modifier = Modifier.size(40.dp).clip(CircleShape)
                                         )
                                     } else {
                                         Box(
-                                            modifier = Modifier.size(34.dp).clip(CircleShape).background(palette.surfaceAlt),
+                                            modifier = Modifier.size(40.dp).clip(CircleShape).background(palette.surfaceAlt),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.textMuted)
+                                            Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(22.dp), tint = palette.textMuted)
                                         }
                                     }
 
                                     Text(
                                         text = app.name,
-                                        modifier = Modifier.width(195.dp),
+                                        modifier = Modifier.width(235.dp),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        fontSize = 15.sp,
+                                        fontSize = 18.sp,
                                         color = palette.textMain
                                     )
 
                                     LinearProgressIndicator(
                                         progress = { share },
-                                        modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape),
+                                        modifier = Modifier.weight(1f).height(10.dp).clip(CircleShape),
                                         color = palette.accentBlue,
                                         trackColor = palette.surfaceAlt
                                     )
 
                                     Text(
                                         text = "${(share * 100).toInt()}%",
-                                        fontSize = 14.sp,
+                                        fontSize = 16.sp,
                                         color = palette.textMuted,
-                                        modifier = Modifier.width(44.dp)
+                                        modifier = Modifier.width(52.dp)
                                     )
 
                                     Text(
                                         text = formatBytes(value),
-                                        fontSize = 15.sp,
+                                        fontSize = 18.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.textMain,
-                                        modifier = Modifier.width(96.dp)
+                                        modifier = Modifier.width(114.dp)
                                     )
                                 }
                             }
@@ -527,15 +549,15 @@ fun TrafficDashboardApp() {
         AlertDialog(
             onDismissRequest = { showHelp = false },
             confirmButton = {
-                TextButton(onClick = { showHelp = false }) { Text("Понятно", fontSize = 15.sp) }
+                TextButton(onClick = { showHelp = false }) { Text("Понятно", fontSize = 17.sp) }
             },
             containerColor = palette.card,
-            title = { Text("Как работает учёт", color = palette.textMain, fontSize = 20.sp) },
+            title = { Text("Как работает учёт ($APP_VERSION_TAG)", color = palette.textMain, fontSize = 23.sp) },
             text = {
                 Text(
                     "Данные берутся из Android NetworkStatsManager. Расхождение с приложением оператора (например, 6.66 ГБ против 10 ГБ) нормально: оператор учитывает биллинговый цикл, служебные заголовки и часть потоков, которые стороннему APK система не отдаёт.",
                     color = palette.textMuted,
-                    fontSize = 15.sp
+                    fontSize = 17.sp
                 )
             }
         )
@@ -555,15 +577,15 @@ private fun SourceCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(1.5.dp, borderColor, RoundedCornerShape(14.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(14.dp)
+            .padding(16.dp)
     ) {
-        Text(title, fontSize = 15.sp, color = palette.textMuted)
-        Spacer(Modifier.height(4.dp))
-        Text(valueText, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
+        Text(title, fontSize = 17.sp, color = palette.textMuted)
+        Spacer(Modifier.height(6.dp))
+        Text(valueText, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
     }
 }
 
@@ -571,14 +593,14 @@ private fun SourceCard(
 private fun SegmentedBtn(text: String, selected: Boolean, palette: UiPalette, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(11.dp))
             .background(if (selected) palette.card else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
     ) {
         Text(
             text = text,
-            fontSize = 15.sp,
+            fontSize = 17.sp,
             color = if (selected) palette.textMain else palette.textMuted,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
