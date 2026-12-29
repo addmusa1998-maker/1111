@@ -19,9 +19,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,11 +38,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
@@ -78,11 +84,35 @@ data class TrafficSnapshot(
     val updatedAt: String = ""
 )
 
+private data class UiPalette(
+    val bg: Color,
+    val card: Color,
+    val surfaceAlt: Color,
+    val border: Color,
+    val textMain: Color,
+    val textMuted: Color,
+    val accentBlue: Color,
+    val accentBlueSoft: Color,
+    val ringGreen: Color
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            TrafficDashboardApp()
+            val config = LocalConfiguration.current
+            val baseDensity = LocalDensity.current
+            // Подстройка под широкие экраны ГУ Li Auto (компенсация мелкого DPI)
+            val scaleFactor = (config.screenWidthDp / 1280f).coerceIn(1.0f, 1.55f)
+            val scaledDensity = remember(baseDensity, scaleFactor) {
+                Density(
+                    density = baseDensity.density * scaleFactor,
+                    fontScale = (baseDensity.fontScale * (0.95f + 0.15f * (scaleFactor - 1f))).coerceIn(1.0f, 1.35f)
+                )
+            }
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                TrafficDashboardApp()
+            }
         }
     }
 }
@@ -90,6 +120,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun TrafficDashboardApp() {
     val context = LocalContext.current
+    var darkTheme by remember { mutableStateOf(true) }
     var hasPermission by remember { mutableStateOf(hasUsageStatsPermission(context)) }
     var netTab by remember { mutableStateOf(NetTab.SIM) }
     var period by remember { mutableStateOf(PeriodType.DAYS_30) }
@@ -117,40 +148,65 @@ fun TrafficDashboardApp() {
         )
     }
 
-    val bgTint = Color(0xFFF3F5F8)
-    val cardWhite = Color.White
-    val accentBlue = Color(0xFF2563EB)
-    val ringGreen = Color(0xFF16A34A)
+    val palette = if (darkTheme) {
+        UiPalette(
+            bg = Color(0xFF0B0F17),
+            card = Color(0xFF141B26),
+            surfaceAlt = Color(0xFF1D2736),
+            border = Color(0xFF2E3C52),
+            textMain = Color(0xFFF1F5F9),
+            textMuted = Color(0xFF94A3B8),
+            accentBlue = Color(0xFF3B82F6),
+            accentBlueSoft = Color(0xFF172554),
+            ringGreen = Color(0xFF22C55E)
+        )
+    } else {
+        UiPalette(
+            bg = Color(0xFFF1F5F9),
+            card = Color.White,
+            surfaceAlt = Color(0xFFE2E8F0),
+            border = Color(0xFFCBD5E1),
+            textMain = Color(0xFF0F172A),
+            textMuted = Color(0xFF475569),
+            accentBlue = Color(0xFF2563EB),
+            accentBlueSoft = Color(0xFFDBEAFE),
+            ringGreen = Color(0xFF16A34A)
+        )
+    }
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgTint)
-            .padding(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+            .background(palette.bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Левая панель
         Column(
             modifier = Modifier
-                .width(210.dp)
+                .width(248.dp)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(16.dp))
-                .background(cardWhite)
-                .padding(14.dp),
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.card)
+                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = "Мой трафик",
-                    fontSize = 20.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF0F172A)
+                    color = palette.textMain
                 )
 
                 SourceCard(
                     title = "SIM",
                     valueText = formatBytes(snapshot.simTotal),
                     selected = netTab == NetTab.SIM,
+                    palette = palette,
                     onClick = { netTab = NetTab.SIM }
                 )
 
@@ -158,40 +214,59 @@ fun TrafficDashboardApp() {
                     title = "Wi-Fi",
                     valueText = formatBytes(snapshot.wifiTotal),
                     selected = netTab == NetTab.WIFI,
+                    palette = palette,
                     onClick = { netTab = NetTab.WIFI }
                 )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { darkTheme = !darkTheme },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (darkTheme) "Светлая тема" else "Тёмная тема", fontSize = 14.sp)
+                }
+
                 TextButton(
                     onClick = { showHelp = true },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
                 ) {
-                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Справка")
+                    Text("Справка", fontSize = 15.sp, color = palette.textMuted)
                 }
             }
         }
 
-        // Правая основная область
+        // Правая основная область (жёстко зафиксирована, без автопрокрутки)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Верхняя панель периодов
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cardWhite)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.card)
+                    .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     PeriodType.entries.forEach { item ->
                         val active = period == item
                         FilterChip(
@@ -207,25 +282,34 @@ fun TrafficDashboardApp() {
                                     }
                                 }
                             },
-                            label = { Text(item.title, fontSize = 12.sp) }
+                            label = {
+                                Text(
+                                    text = item.title,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
                         )
                     }
                 }
 
+                Spacer(Modifier.width(10.dp))
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "${formatDateShort(startMillis)} – ${formatDateShort(endMillis)} • ${snapshot.updatedAt}",
-                        fontSize = 12.sp,
-                        color = Color(0xFF64748B)
+                        text = "${formatDateShort(startMillis)}–${formatDateShort(endMillis)} • ${snapshot.updatedAt}",
+                        fontSize = 13.sp,
+                        color = palette.textMuted,
+                        maxLines = 1
                     )
                     IconButton(onClick = {
                         hasPermission = hasUsageStatsPermission(context)
                         refreshTick++
                     }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить")
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMain)
                     }
                 }
             }
@@ -234,55 +318,55 @@ fun TrafficDashboardApp() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(cardWhite)
-                        .padding(24.dp),
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(palette.card)
+                        .padding(28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text("Нужен доступ к статистике использования", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
                         Text(
-                            "Нужен доступ к статистике использования",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold
+                            "Выдайте право через ADB: appops set --user 0 com.lixiang.traffic GET_USAGE_STATS allow",
+                            color = palette.textMuted,
+                            fontSize = 15.sp
                         )
-                        Text(
-                            "Включите «Мой трафик» в разделе Доступ к данным об использовании или выдайте право через ADB.",
-                            color = Color(0xFF475569)
-                        )
-                        Button(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                        }) {
-                            Text("Открыть настройки")
+                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
+                            Text("Открыть настройки", fontSize = 16.sp)
                         }
                     }
                 }
             } else {
                 Row(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // Центр: кольцо + входящий/исходящий
                     val activeTotal = if (netTab == NetTab.SIM) snapshot.simTotal else snapshot.wifiTotal
                     Column(
                         modifier = Modifier
-                            .weight(0.42f)
+                            .weight(0.39f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardWhite)
-                            .padding(18.dp),
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.card)
+                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                            .padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Всего по ${if (netTab == NetTab.SIM) "SIM" else "Wi-Fi"}", color = Color(0xFF64748B))
+                        Text(
+                            text = "Всего по ${if (netTab == NetTab.SIM) "SIM" else "Wi-Fi"}",
+                            fontSize = 16.sp,
+                            color = palette.textMuted
+                        )
 
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(210.dp)) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(230.dp)) {
                             val rxRatio = if (activeTotal > 0) snapshot.rxBytes.toFloat() / activeTotal else 0.5f
                             Canvas(modifier = Modifier.fillMaxSize()) {
-                                val stroke = 20.dp.toPx()
+                                val stroke = 24.dp.toPx()
                                 val inset = stroke / 2f
                                 val arcSize = Size(size.width - stroke, size.height - stroke)
                                 drawArc(
-                                    color = accentBlue,
+                                    color = palette.accentBlue,
                                     startAngle = -90f,
                                     sweepAngle = 360f * rxRatio,
                                     useCenter = false,
@@ -291,7 +375,7 @@ fun TrafficDashboardApp() {
                                     style = Stroke(width = stroke, cap = StrokeCap.Round)
                                 )
                                 drawArc(
-                                    color = ringGreen,
+                                    color = palette.ringGreen,
                                     startAngle = -90f + 360f * rxRatio,
                                     sweepAngle = 360f * (1f - rxRatio),
                                     useCenter = false,
@@ -301,24 +385,29 @@ fun TrafficDashboardApp() {
                                 )
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Итого", fontSize = 12.sp, color = Color(0xFF64748B))
-                                Text(formatBytes(activeTotal), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                                Text("Итого", fontSize = 14.sp, color = palette.textMuted)
+                                Text(
+                                    text = formatBytes(activeTotal),
+                                    fontSize = 28.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textMain
+                                )
                             }
                         }
 
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("↓ Получено", color = accentBlue)
-                                Text(formatBytes(snapshot.rxBytes), fontWeight = FontWeight.SemiBold)
+                                Text("↓ Получено", color = palette.accentBlue, fontSize = 15.sp)
+                                Text(formatBytes(snapshot.rxBytes), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = palette.textMain)
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("↑ Отправлено", color = ringGreen)
-                                Text(formatBytes(snapshot.txBytes), fontWeight = FontWeight.SemiBold)
+                                Text("↑ Отправлено", color = palette.ringGreen, fontSize = 15.sp)
+                                Text(formatBytes(snapshot.txBytes), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = palette.textMain)
                             }
                         }
                     }
 
-                    // Правая часть: список приложений
+                    // Правая часть: заголовок зафиксирован, список прокручивается независимо
                     val filteredApps = remember(snapshot.apps, backgroundOnly) {
                         snapshot.apps
                             .map { row ->
@@ -329,15 +418,17 @@ fun TrafficDashboardApp() {
                             .sortedByDescending { it.second }
                     }
                     val sumList = filteredApps.sumOf { it.second }.coerceAtLeast(1L)
+                    val listState = rememberLazyListState()
 
                     Column(
                         modifier = Modifier
-                            .weight(0.58f)
+                            .weight(0.61f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardWhite)
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.card)
+                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                            .padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -345,76 +436,83 @@ fun TrafficDashboardApp() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column {
-                                Text("По приложениям", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text("По приложениям", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
                                 Text(
                                     "Сумма списка: ${formatBytes(filteredApps.sumOf { it.second })}",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF64748B)
+                                    fontSize = 14.sp,
+                                    color = palette.textMuted
                                 )
                             }
 
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(bgTint)
-                                    .padding(3.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(palette.surfaceAlt)
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                SegmentedBtn("Всего", !backgroundOnly) { backgroundOnly = false }
-                                SegmentedBtn("В фоне", backgroundOnly) { backgroundOnly = true }
+                                SegmentedBtn("Всего", !backgroundOnly, palette) { backgroundOnly = false }
+                                SegmentedBtn("В фоне", backgroundOnly, palette) { backgroundOnly = true }
                             }
                         }
 
-                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             items(filteredApps, key = { it.first.uid }) { (app, value) ->
                                 val share = (value.toFloat() / sumList.toFloat()).coerceIn(0f, 1f)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     if (app.icon != null) {
-                                        val bmp = remember(app.uid) { app.icon.toBitmap(64, 64).asImageBitmap() }
+                                        val bmp = remember(app.uid) { app.icon.toBitmap(72, 72).asImageBitmap() }
                                         Image(
                                             bitmap = bmp,
                                             contentDescription = null,
-                                            modifier = Modifier.size(28.dp).clip(CircleShape)
+                                            modifier = Modifier.size(34.dp).clip(CircleShape)
                                         )
                                     } else {
                                         Box(
-                                            modifier = Modifier.size(28.dp).clip(CircleShape).background(bgTint),
+                                            modifier = Modifier.size(34.dp).clip(CircleShape).background(palette.surfaceAlt),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(18.dp), tint = palette.textMuted)
                                         }
                                     }
 
                                     Text(
                                         text = app.name,
-                                        modifier = Modifier.width(150.dp),
+                                        modifier = Modifier.width(195.dp),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        fontSize = 13.sp
+                                        fontSize = 15.sp,
+                                        color = palette.textMain
                                     )
 
                                     LinearProgressIndicator(
                                         progress = { share },
-                                        modifier = Modifier.weight(1f).height(6.dp).clip(CircleShape),
-                                        color = accentBlue,
-                                        trackColor = bgTint
+                                        modifier = Modifier.weight(1f).height(8.dp).clip(CircleShape),
+                                        color = palette.accentBlue,
+                                        trackColor = palette.surfaceAlt
                                     )
 
                                     Text(
                                         text = "${(share * 100).toInt()}%",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF64748B),
-                                        modifier = Modifier.width(38.dp)
+                                        fontSize = 14.sp,
+                                        color = palette.textMuted,
+                                        modifier = Modifier.width(44.dp)
                                     )
 
                                     Text(
                                         text = formatBytes(value),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.width(82.dp)
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textMain,
+                                        modifier = Modifier.width(96.dp)
                                     )
                                 }
                             }
@@ -429,12 +527,15 @@ fun TrafficDashboardApp() {
         AlertDialog(
             onDismissRequest = { showHelp = false },
             confirmButton = {
-                TextButton(onClick = { showHelp = false }) { Text("Понятно") }
+                TextButton(onClick = { showHelp = false }) { Text("Понятно", fontSize = 15.sp) }
             },
-            title = { Text("Как работает учёт") },
+            containerColor = palette.card,
+            title = { Text("Как работает учёт", color = palette.textMain, fontSize = 20.sp) },
             text = {
                 Text(
-                    "Данные берутся из системного NetworkStatsManager. На части прошивок Li Auto разделение SIM/Wi-Fi и «В фоне» может отображаться с особенностями — сверьте цифры с тестом на машине."
+                    "Данные берутся из Android NetworkStatsManager. Расхождение с приложением оператора (например, 6.66 ГБ против 10 ГБ) нормально: оператор учитывает биллинговый цикл, служебные заголовки и часть потоков, которые стороннему APK система не отдаёт.",
+                    color = palette.textMuted,
+                    fontSize = 15.sp
                 )
             }
         )
@@ -442,36 +543,43 @@ fun TrafficDashboardApp() {
 }
 
 @Composable
-private fun SourceCard(title: String, valueText: String, selected: Boolean, onClick: () -> Unit) {
-    val borderColor = if (selected) Color(0xFF2563EB) else Color(0xFFE2E8F0)
-    val bg = if (selected) Color(0xFFEFF6FF) else Color.White
+private fun SourceCard(
+    title: String,
+    valueText: String,
+    selected: Boolean,
+    palette: UiPalette,
+    onClick: () -> Unit
+) {
+    val borderColor = if (selected) palette.accentBlue else palette.border
+    val bg = if (selected) palette.accentBlueSoft else palette.card
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(12.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
-            .padding(12.dp)
+            .padding(14.dp)
     ) {
-        Text(title, fontSize = 13.sp, color = Color(0xFF475569))
+        Text(title, fontSize = 15.sp, color = palette.textMuted)
         Spacer(Modifier.height(4.dp))
-        Text(valueText, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+        Text(valueText, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
     }
 }
 
 @Composable
-private fun SegmentedBtn(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun SegmentedBtn(text: String, selected: Boolean, palette: UiPalette, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color.White else Color.Transparent)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) palette.card else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(
             text = text,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
+            color = if (selected) palette.textMain else palette.textMuted,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
         )
     }
