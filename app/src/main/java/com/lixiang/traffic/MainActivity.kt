@@ -13,7 +13,9 @@ import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,7 +54,7 @@ import androidx.core.graphics.drawable.toBitmap
 import java.text.SimpleDateFormat
 import java.util.*
 
-private const val APP_VERSION_TAG = "v2.1"
+private const val APP_VERSION_TAG = "v2.2"
 
 enum class NetTab { SIM, WIFI }
 enum class PeriodType(val title: String) {
@@ -101,10 +103,15 @@ private data class UiPalette(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#0B0F17")),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#0B0F17"))
+        )
+        window.decorView.setBackgroundColor(android.graphics.Color.parseColor("#0B0F17"))
+
         setContent {
             val config = LocalConfiguration.current
             val baseDensity = LocalDensity.current
-            // Подстройка под широкие экраны ГУ Li Auto (компенсация мелкого DPI)
             val scaleFactor = (config.screenWidthDp / 1280f).coerceIn(1.05f, 1.75f)
             val scaledDensity = remember(baseDensity, scaleFactor) {
                 Density(
@@ -113,14 +120,24 @@ class MainActivity : ComponentActivity() {
                 )
             }
             CompositionLocalProvider(LocalDensity provides scaledDensity) {
-                TrafficDashboardApp()
+                TrafficDashboardApp(
+                    onThemeChanged = { isDark ->
+                        val hex = if (isDark) "#0B0F17" else "#F1F5F9"
+                        val colorInt = android.graphics.Color.parseColor(hex)
+                        window.decorView.setBackgroundColor(colorInt)
+                        enableEdgeToEdge(
+                            statusBarStyle = if (isDark) SystemBarStyle.dark(colorInt) else SystemBarStyle.light(colorInt, colorInt),
+                            navigationBarStyle = if (isDark) SystemBarStyle.dark(colorInt) else SystemBarStyle.light(colorInt, colorInt)
+                        )
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-fun TrafficDashboardApp() {
+fun TrafficDashboardApp(onThemeChanged: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     var darkTheme by remember { mutableStateOf(true) }
     var hasPermission by remember { mutableStateOf(hasUsageStatsPermission(context)) }
@@ -128,6 +145,10 @@ fun TrafficDashboardApp() {
     var period by remember { mutableStateOf(PeriodType.DAYS_30) }
     var backgroundOnly by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
+
+    LaunchedEffect(darkTheme) {
+        onThemeChanged(darkTheme)
+    }
 
     val calendar = remember { Calendar.getInstance() }
     var customStartMillis by remember {
@@ -176,366 +197,400 @@ fun TrafficDashboardApp() {
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(palette.bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(18.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
-        // Левая панель
-        Column(
-            modifier = Modifier
-                .width(292.dp)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(20.dp))
-                .background(palette.card)
-                .border(1.dp, palette.border, RoundedCornerShape(20.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+    val colorScheme = if (darkTheme) {
+        darkColorScheme(
+            background = palette.bg,
+            surface = palette.card,
+            surfaceVariant = palette.surfaceAlt,
+            primary = palette.accentBlue,
+            onBackground = palette.textMain,
+            onSurface = palette.textMain
+        )
+    } else {
+        lightColorScheme(
+            background = palette.bg,
+            surface = palette.card,
+            surfaceVariant = palette.surfaceAlt,
+            primary = palette.accentBlue,
+            onBackground = palette.textMain,
+            onSurface = palette.textMain
+        )
+    }
+
+    MaterialTheme(colorScheme = colorScheme) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = palette.bg
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Мой трафик",
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textMain
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(palette.surfaceAlt)
-                            .border(1.dp, palette.border, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = APP_VERSION_TAG,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.accentBlue
-                        )
-                    }
-                }
-
-                SourceCard(
-                    title = "SIM",
-                    valueText = formatBytes(snapshot.simTotal),
-                    selected = netTab == NetTab.SIM,
-                    palette = palette,
-                    onClick = { netTab = NetTab.SIM }
-                )
-
-                SourceCard(
-                    title = "Wi-Fi",
-                    valueText = formatBytes(snapshot.wifiTotal),
-                    selected = netTab == NetTab.WIFI,
-                    palette = palette,
-                    onClick = { netTab = NetTab.WIFI }
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(
-                    onClick = { darkTheme = !darkTheme },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(
-                        if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (darkTheme) "Светлая тема" else "Тёмная тема", fontSize = 16.sp)
-                }
-
-                TextButton(
-                    onClick = { showHelp = true },
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
-                ) {
-                    Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Справка", fontSize = 17.sp, color = palette.textMuted)
-                }
-            }
-        }
-
-        // Правая основная область (жёстко зафиксирована, без автопрокрутки)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            // Верхняя панель периодов
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(palette.card)
-                    .border(1.dp, palette.border, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .fillMaxSize()
+                    .background(palette.bg)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PeriodType.entries.forEach { item ->
-                        val active = period == item
-                        FilterChip(
-                            selected = active,
-                            onClick = {
-                                period = item
-                                if (item == PeriodType.CUSTOM) {
-                                    pickDate(context, customStartMillis) { picked ->
-                                        customStartMillis = picked
-                                        pickDate(context, customEndMillis) { endPicked ->
-                                            customEndMillis = endPicked + 86_399_000L
-                                        }
-                                    }
-                                }
-                            },
-                            label = {
-                                Text(
-                                    text = item.title,
-                                    fontSize = 16.sp,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(12.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "${formatDateShort(startMillis)}–${formatDateShort(endMillis)} • ${snapshot.updatedAt}",
-                        fontSize = 15.sp,
-                        color = palette.textMuted,
-                        maxLines = 1
-                    )
-                    IconButton(onClick = {
-                        hasPermission = hasUsageStatsPermission(context)
-                        refreshTick++
-                    }) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMain, modifier = Modifier.size(26.dp))
-                    }
-                }
-            }
-
-            if (!hasPermission) {
-                Box(
+                // Левая панель
+                Column(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .width(292.dp)
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(20.dp))
                         .background(palette.card)
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
+                        .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("Нужен доступ к статистике использования", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
-                        Text(
-                            "Выдайте право через ADB: appops set --user 0 com.lixiang.traffic GET_USAGE_STATS allow",
-                            color = palette.textMuted,
-                            fontSize = 17.sp
-                        )
-                        Button(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
-                            Text("Открыть настройки", fontSize = 18.sp)
-                        }
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    // Центр: кольцо + входящий/исходящий
-                    val activeTotal = if (netTab == NetTab.SIM) snapshot.simTotal else snapshot.wifiTotal
-                    Column(
-                        modifier = Modifier
-                            .weight(0.38f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(palette.card)
-                            .border(1.dp, palette.border, RoundedCornerShape(20.dp))
-                            .padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Всего по ${if (netTab == NetTab.SIM) "SIM" else "Wi-Fi"}",
-                            fontSize = 19.sp,
-                            color = palette.textMuted
-                        )
-
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
-                            val rxRatio = if (activeTotal > 0) snapshot.rxBytes.toFloat() / activeTotal else 0.5f
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val stroke = 26.dp.toPx()
-                                val inset = stroke / 2f
-                                val arcSize = Size(size.width - stroke, size.height - stroke)
-                                drawArc(
-                                    color = palette.accentBlue,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * rxRatio,
-                                    useCenter = false,
-                                    topLeft = Offset(inset, inset),
-                                    size = arcSize,
-                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                                )
-                                drawArc(
-                                    color = palette.ringGreen,
-                                    startAngle = -90f + 360f * rxRatio,
-                                    sweepAngle = 360f * (1f - rxRatio),
-                                    useCenter = false,
-                                    topLeft = Offset(inset, inset),
-                                    size = arcSize,
-                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                                )
-                            }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("Итого", fontSize = 16.sp, color = palette.textMuted)
-                                Text(
-                                    text = formatBytes(activeTotal),
-                                    fontSize = 34.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textMain
-                                )
-                            }
-                        }
-
-                        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("↓ Получено", color = palette.accentBlue, fontSize = 18.sp)
-                                Text(formatBytes(snapshot.rxBytes), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = palette.textMain)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("↑ Отправлено", color = palette.ringGreen, fontSize = 18.sp)
-                                Text(formatBytes(snapshot.txBytes), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = palette.textMain)
-                            }
-                        }
-                    }
-
-                    // Правая часть: заголовок зафиксирован, список прокручивается независимо
-                    val filteredApps = remember(snapshot.apps, backgroundOnly) {
-                        snapshot.apps
-                            .map { row ->
-                                val value = if (backgroundOnly) row.bgTotal else row.total
-                                row to value
-                            }
-                            .filter { it.second > 0L }
-                            .sortedByDescending { it.second }
-                    }
-                    val sumList = filteredApps.sumOf { it.second }.coerceAtLeast(1L)
-                    val listState = rememberLazyListState()
-
-                    Column(
-                        modifier = Modifier
-                            .weight(0.62f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(palette.card)
-                            .border(1.dp, palette.border, RoundedCornerShape(20.dp))
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
-                                Text("По приложениям", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
-                                Text(
-                                    "Сумма списка: ${formatBytes(filteredApps.sumOf { it.second })}",
-                                    fontSize = 16.sp,
-                                    color = palette.textMuted
-                                )
-                            }
-
-                            Row(
+                            Text(
+                                text = "Мой трафик",
+                                fontSize = 28.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textMain
+                            )
+                            Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(palette.surfaceAlt)
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    .border(1.dp, palette.border, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                SegmentedBtn("Всего", !backgroundOnly, palette) { backgroundOnly = false }
-                                SegmentedBtn("В фоне", backgroundOnly, palette) { backgroundOnly = true }
+                                Text(
+                                    text = APP_VERSION_TAG,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accentBlue
+                                )
                             }
                         }
 
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        SourceCard(
+                            title = "SIM",
+                            valueText = formatBytes(snapshot.simTotal),
+                            selected = netTab == NetTab.SIM,
+                            palette = palette,
+                            onClick = { netTab = NetTab.SIM }
+                        )
+
+                        SourceCard(
+                            title = "Wi-Fi",
+                            valueText = formatBytes(snapshot.wifiTotal),
+                            selected = netTab == NetTab.WIFI,
+                            palette = palette,
+                            onClick = { netTab = NetTab.WIFI }
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = { darkTheme = !darkTheme },
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
-                            items(filteredApps, key = { it.first.uid }) { (app, value) ->
-                                val share = (value.toFloat() / sumList.toFloat()).coerceIn(0f, 1f)
+                            Icon(
+                                if (darkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (darkTheme) "Светлая тема" else "Тёмная тема", fontSize = 16.sp)
+                        }
+
+                        TextButton(
+                            onClick = { showHelp = true },
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(22.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Справка", fontSize = 17.sp, color = palette.textMuted)
+                        }
+                    }
+                }
+
+                // Правая основная область
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Верхняя панель периодов
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.card)
+                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            PeriodType.entries.forEach { item ->
+                                val active = period == item
+                                FilterChip(
+                                    selected = active,
+                                    onClick = {
+                                        period = item
+                                        if (item == PeriodType.CUSTOM) {
+                                            pickDate(context, customStartMillis) { picked ->
+                                                customStartMillis = picked
+                                                pickDate(context, customEndMillis) { endPicked ->
+                                                    customEndMillis = endPicked + 86_399_000L
+                                                }
+                                            }
+                                        }
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = palette.surfaceAlt,
+                                        labelColor = palette.textMain,
+                                        selectedContainerColor = palette.accentBlueSoft,
+                                        selectedLabelColor = palette.textMain
+                                    ),
+                                    label = {
+                                        Text(
+                                            text = item.title,
+                                            fontSize = 16.sp,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "${formatDateShort(startMillis)}–${formatDateShort(endMillis)} • ${snapshot.updatedAt}",
+                                fontSize = 15.sp,
+                                color = palette.textMuted,
+                                maxLines = 1
+                            )
+                            IconButton(onClick = {
+                                hasPermission = hasUsageStatsPermission(context)
+                                refreshTick++
+                            }) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = "Обновить", tint = palette.textMain, modifier = Modifier.size(26.dp))
+                            }
+                        }
+                    }
+
+                    if (!hasPermission) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(palette.card)
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Text("Нужен доступ к статистике использования", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
+                                Text(
+                                    "Выдайте право через ADB: appops set --user 0 com.lixiang.traffic GET_USAGE_STATS allow",
+                                    color = palette.textMuted,
+                                    fontSize = 17.sp
+                                )
+                                Button(onClick = { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }) {
+                                    Text("Открыть настройки", fontSize = 18.sp)
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                        ) {
+                            val activeTotal = if (netTab == NetTab.SIM) snapshot.simTotal else snapshot.wifiTotal
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.38f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(palette.card)
+                                    .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                                    .padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "Всего по ${if (netTab == NetTab.SIM) "SIM" else "Wi-Fi"}",
+                                    fontSize = 19.sp,
+                                    color = palette.textMuted
+                                )
+
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(250.dp)) {
+                                    val rxRatio = if (activeTotal > 0) snapshot.rxBytes.toFloat() / activeTotal else 0.5f
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val stroke = 26.dp.toPx()
+                                        val inset = stroke / 2f
+                                        val arcSize = Size(size.width - stroke, size.height - stroke)
+                                        drawArc(
+                                            color = palette.accentBlue,
+                                            startAngle = -90f,
+                                            sweepAngle = 360f * rxRatio,
+                                            useCenter = false,
+                                            topLeft = Offset(inset, inset),
+                                            size = arcSize,
+                                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                        )
+                                        drawArc(
+                                            color = palette.ringGreen,
+                                            startAngle = -90f + 360f * rxRatio,
+                                            sweepAngle = 360f * (1f - rxRatio),
+                                            useCenter = false,
+                                            topLeft = Offset(inset, inset),
+                                            size = arcSize,
+                                            style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                        )
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Итого", fontSize = 16.sp, color = palette.textMuted)
+                                        Text(
+                                            text = formatBytes(activeTotal),
+                                            fontSize = 34.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.textMain
+                                        )
+                                    }
+                                }
+
+                                Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("↓ Получено", color = palette.accentBlue, fontSize = 18.sp)
+                                        Text(formatBytes(snapshot.rxBytes), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = palette.textMain)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("↑ Отправлено", color = palette.ringGreen, fontSize = 18.sp)
+                                        Text(formatBytes(snapshot.txBytes), fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = palette.textMain)
+                                    }
+                                }
+                            }
+
+                            val filteredApps = remember(snapshot.apps, backgroundOnly) {
+                                snapshot.apps
+                                    .map { row ->
+                                        val value = if (backgroundOnly) row.bgTotal else row.total
+                                        row to value
+                                    }
+                                    .filter { it.second > 0L }
+                                    .sortedByDescending { it.second }
+                            }
+                            val sumList = filteredApps.sumOf { it.second }.coerceAtLeast(1L)
+                            val listState = rememberLazyListState()
+
+                            LaunchedEffect(netTab, period, startMillis, endMillis, backgroundOnly, refreshTick) {
+                                listState.scrollToItem(0)
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.62f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(palette.card)
+                                    .border(1.dp, palette.border, RoundedCornerShape(20.dp))
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (app.icon != null) {
-                                        val bmp = remember(app.uid) { app.icon.toBitmap(84, 84).asImageBitmap() }
-                                        Image(
-                                            bitmap = bmp,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(40.dp).clip(CircleShape)
+                                    Column {
+                                        Text("По приложениям", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = palette.textMain)
+                                        Text(
+                                            "Сумма списка: ${formatBytes(filteredApps.sumOf { it.second })}",
+                                            fontSize = 16.sp,
+                                            color = palette.textMuted
                                         )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier.size(40.dp).clip(CircleShape).background(palette.surfaceAlt),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(22.dp), tint = palette.textMuted)
-                                        }
                                     }
 
-                                    Text(
-                                        text = app.name,
-                                        modifier = Modifier.width(235.dp),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontSize = 18.sp,
-                                        color = palette.textMain
-                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(palette.surfaceAlt)
+                                            .padding(4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        SegmentedBtn("Всего", !backgroundOnly, palette) { backgroundOnly = false }
+                                        SegmentedBtn("В фоне", backgroundOnly, palette) { backgroundOnly = true }
+                                    }
+                                }
 
-                                    LinearProgressIndicator(
-                                        progress = { share },
-                                        modifier = Modifier.weight(1f).height(10.dp).clip(CircleShape),
-                                        color = palette.accentBlue,
-                                        trackColor = palette.surfaceAlt
-                                    )
+                                LazyColumn(
+                                    state = listState,
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(filteredApps, key = { it.first.uid }) { (app, value) ->
+                                        val share = (value.toFloat() / sumList.toFloat()).coerceIn(0f, 1f)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                        ) {
+                                            if (app.icon != null) {
+                                                val bmp = remember(app.uid) { app.icon.toBitmap(84, 84).asImageBitmap() }
+                                                Image(
+                                                    bitmap = bmp,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(40.dp).clip(CircleShape)
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier.size(40.dp).clip(CircleShape).background(palette.surfaceAlt),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(Icons.Outlined.Apps, contentDescription = null, modifier = Modifier.size(22.dp), tint = palette.textMuted)
+                                                }
+                                            }
 
-                                    Text(
-                                        text = "${(share * 100).toInt()}%",
-                                        fontSize = 16.sp,
-                                        color = palette.textMuted,
-                                        modifier = Modifier.width(52.dp)
-                                    )
+                                            Text(
+                                                text = app.name,
+                                                modifier = Modifier.width(235.dp),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 18.sp,
+                                                color = palette.textMain
+                                            )
 
-                                    Text(
-                                        text = formatBytes(value),
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textMain,
-                                        modifier = Modifier.width(114.dp)
-                                    )
+                                            LinearProgressIndicator(
+                                                progress = { share },
+                                                modifier = Modifier.weight(1f).height(10.dp).clip(CircleShape),
+                                                color = palette.accentBlue,
+                                                trackColor = palette.surfaceAlt
+                                            )
+
+                                            Text(
+                                                text = "${(share * 100).toInt()}%",
+                                                fontSize = 16.sp,
+                                                color = palette.textMuted,
+                                                modifier = Modifier.width(52.dp)
+                                            )
+
+                                            Text(
+                                                text = formatBytes(value),
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.textMain,
+                                                modifier = Modifier.width(114.dp)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
